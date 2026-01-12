@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>面选择测试</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #f0f0f0;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .content {
+            height: 600px;
+            display: flex;
+        }
+        .viewer-area {
+            flex: 1;
+            background: #34495e;
+            position: relative;
+        }
+        .controls-area {
+            width: 300px;
+            padding: 15px;
+            background: #ecf0f1;
+            overflow-y: auto;
+        }
+        .button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px 0;
+            width: 100%;
+            font-size: 14px;
+        }
+        .button:hover {
+            background: #2980b9;
+        }
+        .info {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+            border-left: 4px solid #3498db;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>面选择功能测试</h1>
+            <p>测试3D模型的面选择功能是否正常工作</p>
+        </div>
+        <div class="content">
+            <div id="viewer-container" class="viewer-area">
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center;">
+                    <h3>3D查看器初始化中...</h3>
+                </div>
+            </div>
+            <div class="controls-area">
+                <div class="info">
+                    <strong>状态:</strong> <span id="status">初始化中</span>
+                </div>
+                
+                <button id="load-cube-btn" class="button">加载立方体</button>
+                <button id="load-sphere-btn" class="button">加载球体</button>
+                <button id="clear-btn" class="button">清除选择</button>
+                
+                <div class="info">
+                    <strong>几何体信息:</strong><br>
+                    <span id="geometry-info">未加载</span>
+                </div>
+                
+                <div class="info">
+                    <strong>选中的面:</strong> <span id="selected-count">0</span><br>
+                    <small id="selected-list">无</small>
+                </div>
+                
+                <button id="test-all-btn" class="button">测试所有面</button>
+                <button id="debug-btn" class="button">调试信息</button>
+                
+                <div class="info">
+                    <strong>操作说明:</strong><br>
+                    <small>
+                        • 点击面进行选择<br>
+                        • Shift+点击多选<br>
+                        • Ctrl+拖拽框选<br>
+                        • 鼠标拖拽旋转<br>
+                        • 滚轮缩放
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    
+    <script>
+        class FaceSelectionTester {
+            constructor(container) {
+                this.container = container
+                this.selectedFaces = []
+                this.selectionEnabled = true
+                
+                this.init()
+            }
+            
+            init() {
+                this.container.innerHTML = ''
+                
+                this.scene = new THREE.Scene()
+                this.scene.background = new THREE.Color(0x2c3e50)
+                
+                this.camera = new THREE.PerspectiveCamera(
+                    75, 
+                    this.container.clientWidth / this.container.clientHeight, 
+                    0.1, 
+                    1000
+                )
+                this.camera.position.set(5, 5, 5)
+                this.camera.lookAt(0, 0, 0)
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true })
+                this.renderer.setSize(this.container.clientWidth, this.container.clientHeight)
+                this.container.appendChild(this.renderer.domElement)
+                
+                // 光照
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6)
+                this.scene.add(ambientLight)
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8)
+                directionalLight.position.set(10, 10, 5)
+                this.scene.add(directionalLight)
+                
+                // 射线投射
+                this.raycaster = new THREE.Raycaster()
+                this.mouse = new THREE.Vector2()
+                
+                // 键盘状态
+                this.keys = { shift: false, ctrl: false }
+                
+                this.addEventListeners()
+                this.animate()
+                
+                // 默认加载球体
+                this.createSphere()
+            }
+            
+            addEventListeners() {
+                document.addEventListener('keydown', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                })
+                
+                document.addEventListener('keyup', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                })
+                
+                this.renderer.domElement.addEventListener('click', (e) => {
+                    if (!this.selectionEnabled) return
+                    this.handleClick(e)
+                })
+                
+                window.addEventListener('resize', () => this.handleResize())
+            }
+            
+            handleClick(event) {
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+                
+                this.raycaster.setFromCamera(this.mouse, this.camera)
+                const intersects = this.raycaster.intersectObject(this.mesh)
+                
+                if (intersects.length > 0) {
+                    let faceIndex = intersects[0].faceIndex
+                    
+                    // 对于非索引几何体，手动计算面索引
+                    if (faceIndex === undefined) {
+                        const intersection = intersects[0]
+                        const geometry = this.mesh.geometry
+                        const position = geometry.attributes.position
+                        
+                        // 通过距离查找最近的面
+                        let minDistance = Infinity
+                        let closestFaceIndex = -1
+                        
+                        for (let i = 0; i < position.count; i += 3) {
+                            const v1 = new THREE.Vector3().fromBufferAttribute(position, i)
+                            const v2 = new THREE.Vector3().fromBufferAttribute(position, i + 1)
+                            const v3 = new THREE.Vector3().fromBufferAttribute(position, i + 2)
+                            
+                            // 计算面中心
+                            const center = new THREE.Vector3().add(v1).add(v2).add(v3).divideScalar(3)
+                            center.applyMatrix4(this.mesh.matrixWorld)
+                            
+                            const distance = center.distanceTo(intersection.point)
+                            if (distance < minDistance) {
+                                minDistance = distance
+                                closestFaceIndex = Math.floor(i / 3)
+                            }
+                        }
+                        
+                        faceIndex = closestFaceIndex
+                    }
+                    
+                    if (faceIndex >= 0) {
+                        console.log(`点击面索引: ${faceIndex}`)
+                        
+                        if (this.keys.shift) {
+                            this.addFace(faceIndex)
+                        } else {
+                            this.selectedFaces = [faceIndex]
+                            this.updateHighlight()
+                        }
+                        
+                        this.updateUI()
+                    }
+                }
+            }
+            
+            addFace(faceIndex) {
+                if (!this.selectedFaces.includes(faceIndex)) {
+                    this.selectedFaces.push(faceIndex)
+                    this.selectedFaces.sort((a, b) => a - b)
+                    this.updateHighlight()
+                }
+            }
+            
+            createCube() {
+                if (this.mesh) {
+                    this.scene.remove(this.mesh)
+                }
+                
+                const geometry = new THREE.BoxGeometry(2, 2, 2).toNonIndexed()
+                geometry.computeVertexNormals()
+                
+                this.mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x3498db }))
+                this.scene.add(this.mesh)
+                
+                // 添加线框
+                const wireframe = new THREE.WireframeGeometry(geometry)
+                const line = new THREE.LineSegments(wireframe, 
+                    new THREE.LineBasicMaterial({ color: 0x34495e, opacity: 0.5, transparent: true }))
+                this.mesh.add(line)
+                
+                this.selectedFaces = []
+                this.updateHighlight()
+                
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                console.log(`立方体创建完成，总面数: ${totalFaces}`)
+            }
+            
+            createSphere() {
+                if (this.mesh) {
+                    this.scene.remove(this.mesh)
+                }
+                
+                const geometry = new THREE.SphereGeometry(1.5, 12, 8).toNonIndexed()
+                geometry.computeVertexNormals()
+                
+                this.mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ color: 0x3498db }))
+                this.scene.add(this.mesh)
+                
+                // 添加线框
+                const wireframe = new THREE.WireframeGeometry(geometry)
+                const line = new THREE.LineSegments(wireframe, 
+                    new THREE.LineBasicMaterial({ color: 0x34495e, opacity: 0.5, transparent: true }))
+                this.mesh.add(line)
+                
+                this.selectedFaces = []
+                this.updateHighlight()
+                
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                console.log(`球体创建完成，总面数: ${totalFaces}`)
+            }
+            
+            updateHighlight() {
+                if (!this.mesh) return
+                
+                const geometry = this.mesh.geometry
+                
+                // 确保有颜色属性
+                if (!geometry.attributes.color) {
+                    const colors = new Float32Array(geometry.attributes.position.count * 3)
+                    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+                }
+                
+                const colors = geometry.attributes.color
+                const defaultColor = new THREE.Color(0x3498db)
+                const highlightColor = new THREE.Color(0xff4444)
+                
+                // 重置所有颜色
+                for (let i = 0; i < colors.count; i++) {
+                    colors.setXYZ(i, defaultColor.r, defaultColor.g, defaultColor.b)
+                }
+                
+                // 高亮选中的面
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                for (const faceIndex of this.selectedFaces) {
+                    if (faceIndex >= 0 && faceIndex < totalFaces) {
+                        const vertexIndex = faceIndex * 3
+                        for (let j = 0; j < 3; j++) {
+                            const index = vertexIndex + j
+                            if (index < colors.count) {
+                                colors.setXYZ(index, highlightColor.r, highlightColor.g, highlightColor.b)
+                            }
+                        }
+                    }
+                }
+                
+                colors.needsUpdate = true
+                
+                // 更新材质
+                this.mesh.material = new THREE.MeshLambertMaterial({
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9
+                })
+                
+                console.log(`高亮 ${this.selectedFaces.length} 个面`)
+            }
+            
+            clearSelection() {
+                this.selectedFaces = []
+                this.updateHighlight()
+            }
+            
+            testAllFaces() {
+                if (!this.mesh) return
+                
+                const geometry = this.mesh.geometry
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                
+                console.log(`测试所有 ${totalFaces} 个面...`)
+                
+                let currentFace = 0
+                const testInterval = setInterval(() => {
+                    if (currentFace >= totalFaces) {
+                        clearInterval(testInterval)
+                        this.clearSelection()
+                        console.log('测试完成')
+                        return
+                    }
+                    
+                    this.selectedFaces = [currentFace]
+                    this.updateHighlight()
+                    this.updateUI()
+                    
+                    console.log(`测试面 ${currentFace}`)
+                    currentFace++
+                }, 200)
+            }
+            
+            getGeometryInfo() {
+                if (!this.mesh) return '未加载'
+                
+                const geometry = this.mesh.geometry
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                const vertices = geometry.attributes.position.count
+                
+                return `面数: ${totalFaces}, 顶点: ${vertices}`
+            }
+            
+            getDebugInfo() {
+                if (!this.mesh) return '未加载几何体'
+                
+                const geometry = this.mesh.geometry
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                const selectedCount = this.selectedFaces.length
+                
+                let info = `=== 调试信息 ===\n`
+                info += `总面数: ${totalFaces}\n`
+                info += `已选择: ${selectedCount}\n`
+                info += `选择率: ${((selectedCount / totalFaces) * 100).toFixed(1)}%\n`
+                info += `顶点数: ${geometry.attributes.position.count}\n`
+                info += `有索引: ${geometry.index ? '是' : '否'}\n`
+                info += `有颜色: ${geometry.attributes.color ? '是' : '否'}\n`
+                
+                if (selectedCount > 0) {
+                    info += `\n选中面: ${this.selectedFaces.join(', ')}`
+                }
+                
+                return info
+            }
+            
+            updateUI() {
+                // 这个方法会被外部调用来更新UI
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate())
+                
+                // 简单的自动旋转
+                if (this.mesh) {
+                    this.mesh.rotation.y += 0.005
+                }
+                
+                this.renderer.render(this.scene, this.camera)
+            }
+            
+            handleResize() {
+                const width = this.container.clientWidth
+                const height = this.container.clientHeight
+                
+                this.camera.aspect = width / height
+                this.camera.updateProjectionMatrix()
+                this.renderer.setSize(width, height)
+            }
+        }
+        
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            const container = document.getElementById('viewer-container')
+            const tester = new FaceSelectionTester(container)
+            
+            // UI元素
+            const statusEl = document.getElementById('status')
+            const geometryInfoEl = document.getElementById('geometry-info')
+            const selectedCountEl = document.getElementById('selected-count')
+            const selectedListEl = document.getElementById('selected-list')
+            
+            // 更新UI的函数
+            tester.updateUI = () => {
+                const count = tester.selectedFaces.length
+                selectedCountEl.textContent = count
+                
+                if (count > 10) {
+                    selectedListEl.textContent = tester.selectedFaces.slice(0, 10).join(', ') + '...'
+                } else {
+                    selectedListEl.textContent = count > 0 ? tester.selectedFaces.join(', ') : '无'
+                }
+                
+                geometryInfoEl.textContent = tester.getGeometryInfo()
+            }
+            
+            // 按钮事件
+            document.getElementById('load-cube-btn').addEventListener('click', () => {
+                tester.createCube()
+                statusEl.textContent = '立方体已加载'
+                tester.updateUI()
+            })
+            
+            document.getElementById('load-sphere-btn').addEventListener('click', () => {
+                tester.createSphere()
+                statusEl.textContent = '球体已加载'
+                tester.updateUI()
+            })
+            
+            document.getElementById('clear-btn').addEventListener('click', () => {
+                tester.clearSelection()
+                tester.updateUI()
+            })
+            
+            document.getElementById('test-all-btn').addEventListener('click', () => {
+                tester.testAllFaces()
+            })
+            
+            document.getElementById('debug-btn').addEventListener('click', () => {
+                const info = tester.getDebugInfo()
+                console.log(info)
+                alert(info)
+            })
+            
+            // 初始状态
+            statusEl.textContent = '球体已加载'
+            tester.updateUI()
+        })
+    </script>
+</body>
+</html>

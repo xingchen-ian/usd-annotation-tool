@@ -1,0 +1,1388 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>USD协作式空间标注工具 - 完整演示</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #f0f0f0;
+        }
+        .demo-container {
+            max-width: 1600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .demo-header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .demo-content {
+            height: 800px;
+            display: flex;
+        }
+        .viewer-area {
+            flex: 1;
+            background: #34495e;
+            position: relative;
+            min-width: 0;
+        }
+        .controls-area {
+            width: 400px;
+            padding: 15px;
+            background: #ecf0f1;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+            border-left: 4px solid #3498db;
+            font-size: 14px;
+        }
+        .button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px 0;
+            width: 100%;
+            font-size: 14px;
+        }
+        .button:hover {
+            background: #2980b9;
+        }
+        .button.danger {
+            background: #e74c3c;
+        }
+        .button.danger:hover {
+            background: #c0392b;
+        }
+        .button.success {
+            background: #27ae60;
+        }
+        .button.success:hover {
+            background: #229954;
+        }
+        .button:disabled {
+            background: #95a5a6;
+            cursor: not-allowed;
+        }
+        .section {
+            margin: 15px 0;
+            padding: 15px;
+            background: white;
+            border-radius: 6px;
+            border: 1px solid #bdc3c7;
+        }
+        .section h4 {
+            margin: 0 0 10px 0;
+            color: #2c3e50;
+            border-bottom: 2px solid #3498db;
+            padding-bottom: 5px;
+        }
+        .form-group {
+            margin: 10px 0;
+        }
+        .form-group label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #2c3e50;
+        }
+        .form-group input, .form-group textarea {
+            width: 100%;
+            padding: 8px;
+            border: 1px solid #bdc3c7;
+            border-radius: 4px;
+            font-size: 14px;
+            box-sizing: border-box;
+        }
+        .form-group textarea {
+            resize: vertical;
+            min-height: 60px;
+        }
+        .form-group small {
+            color: #7f8c8d;
+            font-size: 12px;
+            display: block;
+            margin-top: 3px;
+        }
+        .hidden {
+            display: none;
+        }
+        .error {
+            background: #e74c3c;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .success {
+            background: #27ae60;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            margin: 10px 0;
+        }
+        .user-info {
+            background: #3498db;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            margin-bottom: 15px;
+        }
+        .annotation-item {
+            background: #f8f9fa;
+            border: 1px solid #dee2e6;
+            border-radius: 4px;
+            padding: 10px;
+            margin: 5px 0;
+            cursor: pointer;
+        }
+        .annotation-item:hover {
+            background: #e9ecef;
+        }
+        .annotation-item.selected {
+            background: #d4edda;
+            border-color: #c3e6cb;
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-container">
+        <div class="demo-header">
+            <h1>USD协作式空间标注工具 - 完整演示</h1>
+            <p>支持用户登录、面选择、标注创建和协作功能的完整演示</p>
+        </div>
+        <div class="demo-content">
+            <div id="viewer-container" class="viewer-area">
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center;">
+                    <h3>3D查看器初始化中...</h3>
+                    <p>请稍候</p>
+                </div>
+            </div>
+            <div class="controls-area">
+                <!-- 用户登录区域 -->
+                <div id="login-section" class="section">
+                    <h4>用户登录</h4>
+                    <div class="form-group">
+                        <label for="username">用户名 *</label>
+                        <input type="text" id="username" placeholder="请输入用户名" required>
+                    </div>
+                    <div class="form-group">
+                        <label for="display-name">显示名称</label>
+                        <input type="text" id="display-name" placeholder="可选，用于显示">
+                    </div>
+                    <div class="form-group">
+                        <label for="email">邮箱</label>
+                        <input type="email" id="email" placeholder="可选">
+                    </div>
+                    <button id="login-btn" class="button success">登录</button>
+                    <div id="login-message"></div>
+                </div>
+
+                <!-- 用户信息区域 -->
+                <div id="user-info-section" class="section hidden">
+                    <h4>当前用户</h4>
+                    <div id="user-info" class="user-info">
+                        <div><strong>用户:</strong> <span id="current-username">-</span></div>
+                        <div><strong>会话:</strong> <span id="session-id">-</span></div>
+                    </div>
+                    <button id="logout-btn" class="button danger">登出</button>
+                </div>
+
+                <!-- 3D查看器控制 -->
+                <div class="section">
+                    <h4>3D查看器控制</h4>
+                    <div class="status">
+                        <strong>状态:</strong> <span id="status">初始化中</span>
+                    </div>
+                    <button id="load-cube-btn" class="button">加载立方体</button>
+                    <button id="load-sphere-btn" class="button">加载球体</button>
+                    <button id="toggle-selection-btn" class="button success">选择已启用</button>
+                    <button id="clear-highlight-btn" class="button">清除高亮</button>
+                </div>
+
+                <!-- 面选择信息 -->
+                <div class="section">
+                    <h4>面选择</h4>
+                    <div class="status">
+                        <strong>选中的面:</strong> <span id="selected-count">0</span><br>
+                        <small id="selected-list">无</small>
+                    </div>
+                    <div class="status">
+                        <strong>几何体信息:</strong><br>
+                        <small id="geometry-info">未加载</small>
+                    </div>
+                    <div class="status">
+                        <strong>操作说明:</strong><br>
+                        <small>
+                            • <strong>旋转:</strong> 鼠标拖拽<br>
+                            • <strong>缩放:</strong> 滚轮<br>
+                            • <strong>平移:</strong> 右键拖拽<br>
+                            • <strong>点击选择:</strong> 直接点击面<br>
+                            • <strong>框选:</strong> Ctrl+拖拽选择区域<br>
+                            • <strong>多选:</strong> Shift+点击添加面
+                        </small>
+                    </div>
+                    <button id="debug-faces-btn" class="button">显示所有面信息</button>
+                    <button id="test-faces-btn" class="button">测试面选择</button>
+                </div>
+
+                <!-- 标注创建区域 -->
+                <div id="annotation-section" class="section hidden">
+                    <h4>创建标注</h4>
+                    <div class="form-group">
+                        <label for="annotation-label">语义标签 *</label>
+                        <input type="text" id="annotation-label" placeholder="例如: 阳台, 窗户, 门" required>
+                        <small>简洁的语义标签</small>
+                    </div>
+                    <div class="form-group">
+                        <label for="annotation-note">注释</label>
+                        <textarea id="annotation-note" placeholder="可选的详细描述..."></textarea>
+                        <small>可选的详细描述</small>
+                    </div>
+                    <div class="status">
+                        <strong>将标注:</strong> <span id="annotation-faces-count">0</span> 个面
+                    </div>
+                    <button id="save-annotation-btn" class="button success" disabled>保存标注</button>
+                    <button id="cancel-annotation-btn" class="button">取消</button>
+                    <div id="annotation-message"></div>
+                </div>
+
+                <!-- 标注列表 -->
+                <div id="annotations-list-section" class="section hidden">
+                    <h4>已保存的标注</h4>
+                    <div id="annotations-list">
+                        <div style="color: #7f8c8d; text-align: center; padding: 20px;">
+                            暂无标注
+                        </div>
+                    </div>
+                    <button id="refresh-annotations-btn" class="button">刷新列表</button>
+                </div>
+
+                <!-- 相机信息 -->
+                <div class="section">
+                    <h4>相机信息</h4>
+                    <div class="status">
+                        <small id="camera-info">位置: (5.0, 5.0, 5.0)</small>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载Three.js库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    
+    <script>
+        // API客户端类
+        class APIClient {
+            constructor(baseUrl = 'http://localhost:8000/api') {
+                this.baseUrl = baseUrl
+            }
+
+            async request(endpoint, options = {}) {
+                try {
+                    const response = await fetch(`${this.baseUrl}${endpoint}`, {
+                        headers: {
+                            'Content-Type': 'application/json',
+                            ...options.headers,
+                        },
+                        ...options,
+                    })
+
+                    if (!response.ok) {
+                        throw new Error(`HTTP ${response.status}: ${response.statusText}`)
+                    }
+
+                    return await response.json()
+                } catch (error) {
+                    console.error('API请求失败:', error)
+                    throw error
+                }
+            }
+
+            async post(endpoint, data) {
+                return this.request(endpoint, {
+                    method: 'POST',
+                    body: JSON.stringify(data),
+                })
+            }
+
+            async get(endpoint) {
+                return this.request(endpoint)
+            }
+        }
+
+        // 用户管理器
+        class UserManager {
+            constructor(apiClient) {
+                this.apiClient = apiClient
+                this.currentUser = null
+                this.currentSession = null
+            }
+
+            async login(username, displayName = '', email = '') {
+                try {
+                    const request = {
+                        username: username.trim(),
+                        displayName: displayName.trim() || username.trim(),
+                        email: email.trim()
+                    }
+
+                    const response = await this.apiClient.post('/users/login', request)
+                    
+                    this.currentUser = response.user
+                    this.currentSession = response.session
+                    
+                    return response
+                } catch (error) {
+                    throw new Error(`登录失败: ${error.message}`)
+                }
+            }
+
+            async logout() {
+                if (this.currentSession) {
+                    try {
+                        await this.apiClient.post('/users/logout', {
+                            sessionId: this.currentSession.sessionId
+                        })
+                    } catch (error) {
+                        console.warn('登出请求失败:', error)
+                    }
+                }
+                
+                this.currentUser = null
+                this.currentSession = null
+            }
+
+            isLoggedIn() {
+                return this.currentUser !== null
+            }
+
+            getDisplayName() {
+                return this.currentUser?.displayName || '匿名用户'
+            }
+        }
+
+        // 改进的轨道控制器
+        class EnhancedOrbitControls {
+            constructor(camera, domElement) {
+                this.camera = camera
+                this.domElement = domElement
+                this.enabled = true
+                
+                this.isMouseDown = false
+                this.mouseButton = -1
+                this.mouseX = 0
+                this.mouseY = 0
+                this.targetDistance = 8
+                this.currentDistance = 8
+                
+                this.phi = Math.PI / 3
+                this.theta = Math.PI / 4
+                
+                this.keys = {
+                    shift: false,
+                    ctrl: false,
+                    alt: false
+                }
+                
+                this.addEventListeners()
+                this.update()
+            }
+            
+            addEventListeners() {
+                document.addEventListener('keydown', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                    this.keys.alt = e.altKey
+                })
+                
+                document.addEventListener('keyup', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                    this.keys.alt = e.altKey
+                })
+                
+                this.domElement.addEventListener('mousedown', (e) => {
+                    if (!this.enabled) return
+                    
+                    this.isMouseDown = true
+                    this.mouseButton = e.button
+                    this.mouseX = e.clientX
+                    this.mouseY = e.clientY
+                })
+                
+                this.domElement.addEventListener('mousemove', (e) => {
+                    if (!this.enabled || !this.isMouseDown) return
+                    
+                    const deltaX = e.clientX - this.mouseX
+                    const deltaY = e.clientY - this.mouseY
+                    
+                    if (this.mouseButton === 0 && !this.keys.ctrl) {
+                        this.theta -= deltaX * 0.01
+                        this.phi += deltaY * 0.01
+                        this.phi = Math.max(0.1, Math.min(Math.PI - 0.1, this.phi))
+                    } else if (this.mouseButton === 2) {
+                        const distance = this.currentDistance
+                        const panSpeed = distance * 0.001
+                        
+                        this.theta -= deltaX * panSpeed
+                        this.phi += deltaY * panSpeed * 0.5
+                        this.phi = Math.max(0.1, Math.min(Math.PI - 0.1, this.phi))
+                    }
+                    
+                    this.mouseX = e.clientX
+                    this.mouseY = e.clientY
+                })
+                
+                document.addEventListener('mouseup', () => {
+                    this.isMouseDown = false
+                    this.mouseButton = -1
+                })
+                
+                this.domElement.addEventListener('wheel', (e) => {
+                    if (!this.enabled) return
+                    
+                    e.preventDefault()
+                    this.targetDistance += e.deltaY * 0.01
+                    this.targetDistance = Math.max(2, Math.min(50, this.targetDistance))
+                })
+                
+                this.domElement.addEventListener('contextmenu', (e) => {
+                    e.preventDefault()
+                })
+            }
+            
+            update() {
+                this.currentDistance += (this.targetDistance - this.currentDistance) * 0.1
+                
+                const x = this.currentDistance * Math.sin(this.phi) * Math.cos(this.theta)
+                const y = this.currentDistance * Math.cos(this.phi)
+                const z = this.currentDistance * Math.sin(this.phi) * Math.sin(this.theta)
+                
+                this.camera.position.set(x, y, z)
+                this.camera.lookAt(0, 0, 0)
+            }
+        }
+        
+        // 改进的3D查看器类
+        class Enhanced3DViewer {
+            constructor(container) {
+                this.container = container
+                this.selectedFaces = []
+                this.selectionEnabled = true
+                this.onFaceClick = null
+                this.onFacesSelected = null
+                
+                this.isBoxSelecting = false
+                this.boxSelectStart = new THREE.Vector2()
+                this.boxSelectEnd = new THREE.Vector2()
+                
+                this.keys = {
+                    shift: false,
+                    ctrl: false
+                }
+                
+                this.init()
+            }
+            
+            init() {
+                this.container.innerHTML = ''
+                
+                this.scene = new THREE.Scene()
+                this.scene.background = new THREE.Color(0x2c3e50)
+                
+                this.camera = new THREE.PerspectiveCamera(
+                    75, 
+                    this.container.clientWidth / this.container.clientHeight, 
+                    0.1, 
+                    1000
+                )
+                
+                this.renderer = new THREE.WebGLRenderer({ antialias: true })
+                this.renderer.setSize(this.container.clientWidth, this.container.clientHeight)
+                this.container.appendChild(this.renderer.domElement)
+                
+                this.controls = new EnhancedOrbitControls(this.camera, this.renderer.domElement)
+                
+                // 改进的光照设置
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6)
+                this.scene.add(ambientLight)
+                
+                const directionalLight1 = new THREE.DirectionalLight(0xffffff, 0.8)
+                directionalLight1.position.set(10, 10, 5)
+                this.scene.add(directionalLight1)
+                
+                const directionalLight2 = new THREE.DirectionalLight(0xffffff, 0.4)
+                directionalLight2.position.set(-10, -10, -5)
+                this.scene.add(directionalLight2)
+                
+                this.createDemoSphere()
+                
+                this.raycaster = new THREE.Raycaster()
+                this.mouse = new THREE.Vector2()
+                
+                this.createSelectionBoxUI()
+                this.addEventListeners()
+                this.animate()
+                
+                window.addEventListener('resize', () => this.handleResize())
+            }
+            
+            createSelectionBoxUI() {
+                this.selectionBoxElement = document.createElement('div')
+                this.selectionBoxElement.style.cssText = `
+                    position: absolute;
+                    border: 2px dashed #e74c3c;
+                    background-color: rgba(231, 76, 60, 0.1);
+                    display: none;
+                    pointer-events: none;
+                    z-index: 1000;
+                `
+                this.container.appendChild(this.selectionBoxElement)
+            }
+            
+            addEventListeners() {
+                document.addEventListener('keydown', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                })
+                
+                document.addEventListener('keyup', (e) => {
+                    this.keys.shift = e.shiftKey
+                    this.keys.ctrl = e.ctrlKey
+                })
+                
+                this.renderer.domElement.addEventListener('mousedown', (e) => {
+                    if (!this.selectionEnabled || e.button !== 0) return
+                    
+                    if (this.keys.ctrl) {
+                        this.startBoxSelection(e)
+                    }
+                })
+                
+                this.renderer.domElement.addEventListener('mousemove', (e) => {
+                    if (this.isBoxSelecting) {
+                        this.updateBoxSelection(e)
+                    }
+                })
+                
+                this.renderer.domElement.addEventListener('mouseup', (e) => {
+                    if (this.isBoxSelecting) {
+                        this.endBoxSelection(e)
+                    }
+                })
+                
+                this.renderer.domElement.addEventListener('click', (e) => {
+                    if (!this.selectionEnabled || this.isBoxSelecting) return
+                    
+                    this.handleMouseClick(e)
+                })
+            }
+            
+            startBoxSelection(event) {
+                this.isBoxSelecting = true
+                this.controls.enabled = false
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.boxSelectStart.x = event.clientX - rect.left
+                this.boxSelectStart.y = event.clientY - rect.top
+                
+                this.selectionBoxElement.style.left = this.boxSelectStart.x + 'px'
+                this.selectionBoxElement.style.top = this.boxSelectStart.y + 'px'
+                this.selectionBoxElement.style.width = '0px'
+                this.selectionBoxElement.style.height = '0px'
+                this.selectionBoxElement.style.display = 'block'
+            }
+            
+            updateBoxSelection(event) {
+                if (!this.isBoxSelecting) return
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.boxSelectEnd.x = event.clientX - rect.left
+                this.boxSelectEnd.y = event.clientY - rect.top
+                
+                const left = Math.min(this.boxSelectStart.x, this.boxSelectEnd.x)
+                const top = Math.min(this.boxSelectStart.y, this.boxSelectEnd.y)
+                const width = Math.abs(this.boxSelectEnd.x - this.boxSelectStart.x)
+                const height = Math.abs(this.boxSelectEnd.y - this.boxSelectStart.y)
+                
+                this.selectionBoxElement.style.left = left + 'px'
+                this.selectionBoxElement.style.top = top + 'px'
+                this.selectionBoxElement.style.width = width + 'px'
+                this.selectionBoxElement.style.height = height + 'px'
+            }
+            
+            endBoxSelection(event) {
+                if (!this.isBoxSelecting) return
+                
+                this.isBoxSelecting = false
+                this.controls.enabled = true
+                this.selectionBoxElement.style.display = 'none'
+                
+                this.performBoxSelection()
+            }
+            
+            performBoxSelection() {
+                if (!this.mesh) return
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                const left = Math.min(this.boxSelectStart.x, this.boxSelectEnd.x) / rect.width * 2 - 1
+                const right = Math.max(this.boxSelectStart.x, this.boxSelectEnd.x) / rect.width * 2 - 1
+                const top = -(Math.min(this.boxSelectStart.y, this.boxSelectEnd.y) / rect.height * 2 - 1)
+                const bottom = -(Math.max(this.boxSelectStart.y, this.boxSelectEnd.y) / rect.height * 2 - 1)
+                
+                const newSelectedFaces = []
+                const geometry = this.mesh.geometry
+                const position = geometry.attributes.position
+                
+                for (let i = 0; i < position.count; i += 3) {
+                    const v1 = new THREE.Vector3().fromBufferAttribute(position, i)
+                    const v2 = new THREE.Vector3().fromBufferAttribute(position, i + 1)
+                    const v3 = new THREE.Vector3().fromBufferAttribute(position, i + 2)
+                    
+                    const center = new THREE.Vector3().add(v1).add(v2).add(v3).divideScalar(3)
+                    center.applyMatrix4(this.mesh.matrixWorld)
+                    center.project(this.camera)
+                    
+                    if (center.x >= left && center.x <= right && 
+                        center.y >= bottom && center.y <= top) {
+                        const faceIndex = Math.floor(i / 3)
+                        if (!newSelectedFaces.includes(faceIndex)) {
+                            newSelectedFaces.push(faceIndex)
+                        }
+                    }
+                }
+                
+                for (const faceIndex of newSelectedFaces) {
+                    if (!this.selectedFaces.includes(faceIndex)) {
+                        this.selectedFaces.push(faceIndex)
+                    }
+                }
+                
+                this.selectedFaces.sort((a, b) => a - b)
+                this.updateHighlight()
+                
+                if (this.onFacesSelected && newSelectedFaces.length > 0) {
+                    this.onFacesSelected(newSelectedFaces)
+                }
+            }
+            
+            handleMouseClick(event) {
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+                
+                this.raycaster.setFromCamera(this.mouse, this.camera)
+                
+                // 提高射线投射精度
+                this.raycaster.params.Points.threshold = 0.1
+                this.raycaster.params.Line.threshold = 0.1
+                
+                const intersects = this.raycaster.intersectObject(this.mesh)
+                
+                if (intersects.length > 0) {
+                    const intersection = intersects[0]
+                    let faceIndex = intersection.faceIndex
+                    
+                    // 对于非索引几何体，faceIndex 可能未定义，需要手动计算
+                    if (faceIndex === undefined && intersection.face) {
+                        // 从面对象计算索引
+                        const face = intersection.face
+                        const geometry = this.mesh.geometry
+                        const position = geometry.attributes.position
+                        
+                        // 查找匹配的面
+                        for (let i = 0; i < position.count; i += 3) {
+                            const v1 = new THREE.Vector3().fromBufferAttribute(position, i)
+                            const v2 = new THREE.Vector3().fromBufferAttribute(position, i + 1)
+                            const v3 = new THREE.Vector3().fromBufferAttribute(position, i + 2)
+                            
+                            // 检查是否匹配当前面的顶点
+                            if (this.verticesMatch(v1, v2, v3, face.a, face.b, face.c, position)) {
+                                faceIndex = Math.floor(i / 3)
+                                break
+                            }
+                        }
+                    }
+                    
+                    if (faceIndex !== undefined) {
+                        console.log(`点击面索引: ${faceIndex}`)
+                        
+                        if (this.keys.shift) {
+                            this.addSelectedFace(faceIndex)
+                        } else {
+                            this.selectedFaces = [faceIndex]
+                            this.updateHighlight()
+                        }
+                        
+                        if (this.onFaceClick) {
+                            this.onFaceClick(faceIndex)
+                        }
+                    } else {
+                        console.warn('无法确定面索引')
+                    }
+                } else {
+                    console.log('未点击到任何面')
+                }
+            }
+            
+            verticesMatch(v1, v2, v3, a, b, c, position) {
+                const va = new THREE.Vector3().fromBufferAttribute(position, a)
+                const vb = new THREE.Vector3().fromBufferAttribute(position, b)
+                const vc = new THREE.Vector3().fromBufferAttribute(position, c)
+                
+                const threshold = 0.001
+                return (
+                    (v1.distanceTo(va) < threshold && v2.distanceTo(vb) < threshold && v3.distanceTo(vc) < threshold) ||
+                    (v1.distanceTo(vb) < threshold && v2.distanceTo(vc) < threshold && v3.distanceTo(va) < threshold) ||
+                    (v1.distanceTo(vc) < threshold && v2.distanceTo(va) < threshold && v3.distanceTo(vb) < threshold)
+                )
+            }
+            
+            createDemoCube() {
+                if (this.mesh) {
+                    this.scene.remove(this.mesh)
+                }
+                
+                // 创建非索引几何体，确保每个面都有独立的顶点
+                const geometry = new THREE.BoxGeometry(2, 2, 2)
+                const nonIndexedGeometry = geometry.toNonIndexed()
+                
+                // 计算面法向量以确保正确的面识别
+                nonIndexedGeometry.computeVertexNormals()
+                
+                this.originalMaterial = new THREE.MeshLambertMaterial({ 
+                    color: 0x3498db,
+                    transparent: true,
+                    opacity: 0.9
+                })
+                
+                this.mesh = new THREE.Mesh(nonIndexedGeometry, this.originalMaterial)
+                this.scene.add(this.mesh)
+                
+                // 添加线框以便更好地看到面的边界
+                const wireframe = new THREE.WireframeGeometry(nonIndexedGeometry)
+                const line = new THREE.LineSegments(wireframe, 
+                    new THREE.LineBasicMaterial({ color: 0x34495e, opacity: 0.5, transparent: true }))
+                this.mesh.add(line)
+                
+                this.selectedFaces = []
+                this.updateHighlight()
+                
+                // 输出调试信息
+                const totalFaces = Math.floor(nonIndexedGeometry.attributes.position.count / 3)
+                console.log(`立方体创建完成，总面数: ${totalFaces}`)
+            }
+            
+            createDemoSphere() {
+                if (this.mesh) {
+                    this.scene.remove(this.mesh)
+                }
+                
+                // 创建球体几何体，使用适中的分段数以便于选择
+                const geometry = new THREE.SphereGeometry(1.5, 12, 8)
+                const nonIndexedGeometry = geometry.toNonIndexed()
+                
+                // 计算面法向量以确保正确的面识别
+                nonIndexedGeometry.computeVertexNormals()
+                
+                this.originalMaterial = new THREE.MeshLambertMaterial({ 
+                    color: 0x3498db,
+                    transparent: true,
+                    opacity: 0.9
+                })
+                
+                this.mesh = new THREE.Mesh(nonIndexedGeometry, this.originalMaterial)
+                this.scene.add(this.mesh)
+                
+                // 添加线框以便更好地看到面的边界
+                const wireframe = new THREE.WireframeGeometry(nonIndexedGeometry)
+                const line = new THREE.LineSegments(wireframe, 
+                    new THREE.LineBasicMaterial({ color: 0x34495e, opacity: 0.5, transparent: true }))
+                this.mesh.add(line)
+                
+                this.selectedFaces = []
+                this.updateHighlight()
+                
+                // 输出调试信息
+                const totalFaces = Math.floor(nonIndexedGeometry.attributes.position.count / 3)
+                console.log(`球体创建完成，总面数: ${totalFaces}`)
+            }
+            
+            addSelectedFace(faceIndex) {
+                if (!this.selectedFaces.includes(faceIndex)) {
+                    this.selectedFaces.push(faceIndex)
+                    this.selectedFaces.sort((a, b) => a - b)
+                    this.updateHighlight()
+                    console.log(`添加面 ${faceIndex}，当前选中: ${this.selectedFaces.length} 个面`)
+                }
+            }
+            
+            // 添加测试所有面选择的功能
+            testAllFaces() {
+                if (!this.mesh) return
+                
+                const geometry = this.mesh.geometry
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                
+                console.log(`开始测试所有 ${totalFaces} 个面的选择...`)
+                
+                // 逐个选择每个面进行测试
+                for (let i = 0; i < Math.min(totalFaces, 10); i++) {
+                    setTimeout(() => {
+                        this.selectedFaces = [i]
+                        this.updateHighlight()
+                        console.log(`测试面 ${i}`)
+                    }, i * 500)
+                }
+                
+                // 最后清除选择
+                setTimeout(() => {
+                    this.clearHighlight()
+                    console.log('面选择测试完成')
+                }, Math.min(totalFaces, 10) * 500 + 1000)
+            }
+            
+            updateHighlight() {
+                if (!this.mesh) return
+                
+                const geometry = this.mesh.geometry
+                
+                // 确保几何体有颜色属性
+                if (!geometry.attributes.color) {
+                    const colors = new Float32Array(geometry.attributes.position.count * 3)
+                    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+                }
+                
+                const colors = geometry.attributes.color
+                const defaultColor = new THREE.Color(0x3498db)
+                const highlightColor = new THREE.Color(0xff4444) // 更鲜艳的红色
+                
+                // 重置所有颜色为默认颜色
+                for (let i = 0; i < colors.count; i++) {
+                    colors.setXYZ(i, defaultColor.r, defaultColor.g, defaultColor.b)
+                }
+                
+                // 获取总面数
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                console.log(`几何体总面数: ${totalFaces}, 选中面: ${this.selectedFaces.length}`)
+                
+                // 设置选中面的颜色
+                for (const faceIndex of this.selectedFaces) {
+                    // 验证面索引有效性
+                    if (faceIndex >= 0 && faceIndex < totalFaces) {
+                        const vertexIndex = faceIndex * 3
+                        for (let j = 0; j < 3; j++) {
+                            const index = vertexIndex + j
+                            if (index < colors.count) {
+                                colors.setXYZ(index, highlightColor.r, highlightColor.g, highlightColor.b)
+                            }
+                        }
+                    } else {
+                        console.warn(`无效的面索引: ${faceIndex}, 总面数: ${totalFaces}`)
+                    }
+                }
+                
+                colors.needsUpdate = true
+                
+                // 更新材质以使用顶点颜色
+                this.mesh.material = new THREE.MeshLambertMaterial({
+                    vertexColors: true,
+                    transparent: true,
+                    opacity: 0.9
+                })
+                
+                console.log(`高亮显示 ${this.selectedFaces.length} 个面:`, this.selectedFaces)
+            }
+            
+            clearHighlight() {
+                this.selectedFaces = []
+                this.updateHighlight()
+            }
+            
+            enableSelection() {
+                this.selectionEnabled = true
+            }
+            
+            disableSelection() {
+                this.selectionEnabled = false
+            }
+            
+            getCamera() {
+                return this.camera
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate())
+                this.controls.update()
+                this.renderer.render(this.scene, this.camera)
+            }
+            
+            handleResize() {
+                const width = this.container.clientWidth
+                const height = this.container.clientHeight
+                
+                this.camera.aspect = width / height
+                this.camera.updateProjectionMatrix()
+                this.renderer.setSize(width, height)
+            }
+        }
+
+        // 标注管理器
+        class AnnotationManager {
+            constructor(apiClient, userManager) {
+                this.apiClient = apiClient
+                this.userManager = userManager
+                this.annotations = []
+            }
+
+            async createAnnotation(faces, label, note = '') {
+                if (!this.userManager.isLoggedIn()) {
+                    throw new Error('请先登录')
+                }
+
+                const annotation = {
+                    id: `ann_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
+                    label: label.trim(),
+                    faces: [...faces],
+                    author: this.userManager.getDisplayName(),
+                    timestamp: new Date().toISOString(),
+                    note: note.trim() || undefined,
+                    visible: true,
+                    modelId: 'demo_model',
+                    sessionId: this.userManager.currentSession?.sessionId
+                }
+
+                try {
+                    const request = {
+                        annotation,
+                        modelId: 'demo_model',
+                        sessionId: this.userManager.currentSession?.sessionId
+                    }
+
+                    const response = await this.apiClient.post('/annotations', request)
+                    
+                    // 添加到本地列表
+                    this.annotations.push(annotation)
+                    
+                    return annotation
+                } catch (error) {
+                    // 如果后端不可用，仍然在前端保存
+                    console.warn('后端保存失败，仅在前端保存:', error)
+                    this.annotations.push(annotation)
+                    return annotation
+                }
+            }
+
+            async loadAnnotations() {
+                try {
+                    const response = await this.apiClient.get('/annotations/demo_model')
+                    this.annotations = response.annotations || []
+                    return this.annotations
+                } catch (error) {
+                    console.warn('加载标注失败:', error)
+                    return this.annotations
+                }
+            }
+
+            getAnnotations() {
+                return this.annotations
+            }
+        }
+        
+        // 主应用类
+        class DemoApp {
+            constructor() {
+                this.apiClient = new APIClient()
+                this.userManager = new UserManager(this.apiClient)
+                this.annotationManager = new AnnotationManager(this.apiClient, this.userManager)
+                this.viewer = null
+                
+                this.initializeElements()
+                this.setupEventListeners()
+                this.initViewer()
+            }
+
+            initializeElements() {
+                // 登录相关元素
+                this.loginSection = document.getElementById('login-section')
+                this.userInfoSection = document.getElementById('user-info-section')
+                this.usernameInput = document.getElementById('username')
+                this.displayNameInput = document.getElementById('display-name')
+                this.emailInput = document.getElementById('email')
+                this.loginBtn = document.getElementById('login-btn')
+                this.logoutBtn = document.getElementById('logout-btn')
+                this.loginMessage = document.getElementById('login-message')
+                this.currentUsernameSpan = document.getElementById('current-username')
+                this.sessionIdSpan = document.getElementById('session-id')
+
+                // 查看器控制元素
+                this.statusEl = document.getElementById('status')
+                this.selectedCountEl = document.getElementById('selected-count')
+                this.selectedListEl = document.getElementById('selected-list')
+                this.geometryInfoEl = document.getElementById('geometry-info')
+                this.cameraInfoEl = document.getElementById('camera-info')
+
+                // 标注相关元素
+                this.annotationSection = document.getElementById('annotation-section')
+                this.annotationLabelInput = document.getElementById('annotation-label')
+                this.annotationNoteInput = document.getElementById('annotation-note')
+                this.annotationFacesCountSpan = document.getElementById('annotation-faces-count')
+                this.saveAnnotationBtn = document.getElementById('save-annotation-btn')
+                this.cancelAnnotationBtn = document.getElementById('cancel-annotation-btn')
+                this.annotationMessage = document.getElementById('annotation-message')
+
+                // 标注列表元素
+                this.annotationsListSection = document.getElementById('annotations-list-section')
+                this.annotationsList = document.getElementById('annotations-list')
+                this.refreshAnnotationsBtn = document.getElementById('refresh-annotations-btn')
+            }
+
+            setupEventListeners() {
+                // 登录相关事件
+                this.loginBtn.addEventListener('click', () => this.handleLogin())
+                this.logoutBtn.addEventListener('click', () => this.handleLogout())
+
+                // 查看器控制事件
+                document.getElementById('load-cube-btn').addEventListener('click', () => {
+                    this.viewer.createDemoCube()
+                    this.statusEl.textContent = '立方体已加载'
+                    this.updateSelectedFacesDisplay()
+                    this.updateGeometryInfo()
+                })
+
+                document.getElementById('load-sphere-btn').addEventListener('click', () => {
+                    this.viewer.createDemoSphere()
+                    this.statusEl.textContent = '球体已加载'
+                    this.updateSelectedFacesDisplay()
+                    this.updateGeometryInfo()
+                })
+
+                document.getElementById('toggle-selection-btn').addEventListener('click', () => {
+                    const btn = document.getElementById('toggle-selection-btn')
+                    if (this.viewer.selectionEnabled) {
+                        this.viewer.disableSelection()
+                        btn.textContent = '启用选择'
+                        btn.className = 'button danger'
+                    } else {
+                        this.viewer.enableSelection()
+                        btn.textContent = '选择已启用'
+                        btn.className = 'button success'
+                    }
+                })
+
+                document.getElementById('clear-highlight-btn').addEventListener('click', () => {
+                    this.viewer.clearHighlight()
+                    this.updateSelectedFacesDisplay()
+                    this.hideAnnotationSection()
+                })
+
+                document.getElementById('debug-faces-btn').addEventListener('click', () => {
+                    this.debugFaceSelection()
+                })
+
+                document.getElementById('test-faces-btn').addEventListener('click', () => {
+                    this.viewer.testAllFaces()
+                })
+
+                // 标注相关事件
+                this.saveAnnotationBtn.addEventListener('click', () => this.handleSaveAnnotation())
+                this.cancelAnnotationBtn.addEventListener('click', () => this.hideAnnotationSection())
+                this.annotationLabelInput.addEventListener('input', () => this.validateAnnotationForm())
+                this.refreshAnnotationsBtn.addEventListener('click', () => this.loadAndDisplayAnnotations())
+
+                // 回车键登录
+                this.usernameInput.addEventListener('keypress', (e) => {
+                    if (e.key === 'Enter') this.handleLogin()
+                })
+            }
+
+            initViewer() {
+                const container = document.getElementById('viewer-container')
+                this.viewer = new Enhanced3DViewer(container)
+
+                this.viewer.onFaceClick = (faceIndex) => {
+                    this.updateSelectedFacesDisplay()
+                    this.showAnnotationSection()
+                }
+
+                this.viewer.onFacesSelected = (faceIndices) => {
+                    this.updateSelectedFacesDisplay()
+                    this.showAnnotationSection()
+                }
+
+                this.statusEl.textContent = '球体已加载'
+                this.updateGeometryInfo()
+
+                // 定期更新相机信息
+                setInterval(() => {
+                    const camera = this.viewer.getCamera()
+                    const pos = camera.position
+                    this.cameraInfoEl.textContent = `位置: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`
+                }, 1000)
+            }
+
+            async handleLogin() {
+                const username = this.usernameInput.value.trim()
+                if (!username) {
+                    this.showMessage(this.loginMessage, '请输入用户名', 'error')
+                    return
+                }
+
+                try {
+                    this.loginBtn.disabled = true
+                    this.loginBtn.textContent = '登录中...'
+
+                    await this.userManager.login(
+                        username,
+                        this.displayNameInput.value.trim(),
+                        this.emailInput.value.trim()
+                    )
+
+                    this.showUserInfo()
+                    this.showMessage(this.loginMessage, '登录成功！', 'success')
+                    
+                    // 加载标注列表
+                    this.loadAndDisplayAnnotations()
+
+                } catch (error) {
+                    this.showMessage(this.loginMessage, error.message, 'error')
+                } finally {
+                    this.loginBtn.disabled = false
+                    this.loginBtn.textContent = '登录'
+                }
+            }
+
+            async handleLogout() {
+                try {
+                    await this.userManager.logout()
+                    this.showLoginForm()
+                    this.hideAnnotationSection()
+                    this.annotationsListSection.classList.add('hidden')
+                } catch (error) {
+                    console.error('登出失败:', error)
+                }
+            }
+
+            showUserInfo() {
+                this.loginSection.classList.add('hidden')
+                this.userInfoSection.classList.remove('hidden')
+                this.annotationsListSection.classList.remove('hidden')
+                
+                this.currentUsernameSpan.textContent = this.userManager.getDisplayName()
+                this.sessionIdSpan.textContent = this.userManager.currentSession?.sessionId?.substring(0, 8) + '...' || '-'
+            }
+
+            showLoginForm() {
+                this.loginSection.classList.remove('hidden')
+                this.userInfoSection.classList.add('hidden')
+                this.usernameInput.value = ''
+                this.displayNameInput.value = ''
+                this.emailInput.value = ''
+                this.loginMessage.innerHTML = ''
+            }
+
+            updateSelectedFacesDisplay() {
+                const count = this.viewer.selectedFaces.length
+                this.selectedCountEl.textContent = count
+                this.annotationFacesCountSpan.textContent = count
+
+                if (count > 10) {
+                    this.selectedListEl.textContent = this.viewer.selectedFaces.slice(0, 10).join(', ') + '...'
+                } else {
+                    this.selectedListEl.textContent = count > 0 ? this.viewer.selectedFaces.join(', ') : '无'
+                }
+
+                this.validateAnnotationForm()
+            }
+
+            updateGeometryInfo() {
+                if (this.viewer.mesh) {
+                    const geometry = this.viewer.mesh.geometry
+                    const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                    const vertices = geometry.attributes.position.count
+                    
+                    this.geometryInfoEl.textContent = `面数: ${totalFaces}, 顶点: ${vertices}`
+                } else {
+                    this.geometryInfoEl.textContent = '未加载'
+                }
+            }
+
+            debugFaceSelection() {
+                if (!this.viewer.mesh) {
+                    alert('请先加载一个几何体')
+                    return
+                }
+
+                const geometry = this.viewer.mesh.geometry
+                const totalFaces = Math.floor(geometry.attributes.position.count / 3)
+                const selectedCount = this.viewer.selectedFaces.length
+                
+                let debugInfo = `=== 面选择调试信息 ===\n`
+                debugInfo += `总面数: ${totalFaces}\n`
+                debugInfo += `已选择面数: ${selectedCount}\n`
+                debugInfo += `选择率: ${((selectedCount / totalFaces) * 100).toFixed(1)}%\n\n`
+                
+                if (selectedCount > 0) {
+                    debugInfo += `选中的面索引:\n${this.viewer.selectedFaces.join(', ')}\n\n`
+                }
+                
+                debugInfo += `几何体信息:\n`
+                debugInfo += `- 顶点数: ${geometry.attributes.position.count}\n`
+                debugInfo += `- 是否有索引: ${geometry.index ? '是' : '否'}\n`
+                debugInfo += `- 是否有颜色属性: ${geometry.attributes.color ? '是' : '否'}\n`
+                
+                console.log(debugInfo)
+                alert(debugInfo)
+            }
+
+            showAnnotationSection() {
+                if (this.userManager.isLoggedIn() && this.viewer.selectedFaces.length > 0) {
+                    this.annotationSection.classList.remove('hidden')
+                    this.annotationLabelInput.focus()
+                }
+            }
+
+            hideAnnotationSection() {
+                this.annotationSection.classList.add('hidden')
+                this.annotationLabelInput.value = ''
+                this.annotationNoteInput.value = ''
+                this.annotationMessage.innerHTML = ''
+            }
+
+            validateAnnotationForm() {
+                const hasLabel = this.annotationLabelInput.value.trim().length > 0
+                const hasFaces = this.viewer.selectedFaces.length > 0
+                const isLoggedIn = this.userManager.isLoggedIn()
+
+                this.saveAnnotationBtn.disabled = !(hasLabel && hasFaces && isLoggedIn)
+            }
+
+            async handleSaveAnnotation() {
+                const label = this.annotationLabelInput.value.trim()
+                const note = this.annotationNoteInput.value.trim()
+                const faces = [...this.viewer.selectedFaces]
+
+                if (!label || faces.length === 0) {
+                    this.showMessage(this.annotationMessage, '请填写标签并选择面', 'error')
+                    return
+                }
+
+                try {
+                    this.saveAnnotationBtn.disabled = true
+                    this.saveAnnotationBtn.textContent = '保存中...'
+
+                    const annotation = await this.annotationManager.createAnnotation(faces, label, note)
+                    
+                    this.showMessage(this.annotationMessage, '标注保存成功！', 'success')
+                    this.hideAnnotationSection()
+                    this.viewer.clearHighlight()
+                    this.updateSelectedFacesDisplay()
+                    this.loadAndDisplayAnnotations()
+
+                } catch (error) {
+                    this.showMessage(this.annotationMessage, `保存失败: ${error.message}`, 'error')
+                } finally {
+                    this.saveAnnotationBtn.disabled = false
+                    this.saveAnnotationBtn.textContent = '保存标注'
+                }
+            }
+
+            async loadAndDisplayAnnotations() {
+                try {
+                    const annotations = await this.annotationManager.loadAnnotations()
+                    this.displayAnnotations(annotations)
+                } catch (error) {
+                    console.error('加载标注失败:', error)
+                }
+            }
+
+            displayAnnotations(annotations) {
+                if (annotations.length === 0) {
+                    this.annotationsList.innerHTML = `
+                        <div style="color: #7f8c8d; text-align: center; padding: 20px;">
+                            暂无标注
+                        </div>
+                    `
+                    return
+                }
+
+                this.annotationsList.innerHTML = annotations.map(ann => `
+                    <div class="annotation-item" data-annotation-id="${ann.id}">
+                        <div style="font-weight: bold; color: #2c3e50;">${ann.label}</div>
+                        <div style="font-size: 12px; color: #7f8c8d; margin: 5px 0;">
+                            作者: ${ann.author} | 面数: ${ann.faces.length}
+                        </div>
+                        ${ann.note ? `<div style="font-size: 13px; color: #34495e; margin-top: 5px;">${ann.note}</div>` : ''}
+                        <div style="font-size: 11px; color: #95a5a6; margin-top: 5px;">
+                            ${new Date(ann.timestamp).toLocaleString()}
+                        </div>
+                    </div>
+                `).join('')
+
+                // 添加点击事件
+                this.annotationsList.querySelectorAll('.annotation-item').forEach(item => {
+                    item.addEventListener('click', () => {
+                        const annotationId = item.dataset.annotationId
+                        const annotation = annotations.find(ann => ann.id === annotationId)
+                        if (annotation) {
+                            this.highlightAnnotation(annotation)
+                        }
+                    })
+                })
+            }
+
+            highlightAnnotation(annotation) {
+                // 清除当前选择
+                this.viewer.clearHighlight()
+                
+                // 选择标注的面
+                this.viewer.selectedFaces = [...annotation.faces]
+                this.viewer.updateHighlight()
+                this.updateSelectedFacesDisplay()
+
+                // 更新UI
+                document.querySelectorAll('.annotation-item').forEach(item => {
+                    item.classList.remove('selected')
+                })
+                document.querySelector(`[data-annotation-id="${annotation.id}"]`)?.classList.add('selected')
+            }
+
+            showMessage(container, message, type) {
+                container.innerHTML = `<div class="${type}">${message}</div>`
+                setTimeout(() => {
+                    container.innerHTML = ''
+                }, 3000)
+            }
+        }
+        
+        // 初始化应用
+        document.addEventListener('DOMContentLoaded', () => {
+            try {
+                new DemoApp()
+                console.log('USD协作式空间标注工具演示初始化完成')
+            } catch (error) {
+                console.error('演示初始化失败:', error)
+                document.getElementById('status').textContent = `初始化失败: ${error.message}`
+            }
+        })
+    </script>
+</body>
+</html>

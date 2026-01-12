@@ -1,0 +1,725 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D查看器演示</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background: #f0f0f0;
+        }
+        .demo-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .demo-header {
+            background: #2c3e50;
+            color: white;
+            padding: 20px;
+            text-align: center;
+        }
+        .demo-content {
+            height: 700px;
+            display: flex;
+        }
+        .viewer-area {
+            flex: 1;
+            background: #34495e;
+            position: relative;
+            min-width: 0; /* 防止flex溢出 */
+        }
+        .controls-area {
+            width: 320px;
+            padding: 15px;
+            background: #ecf0f1;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+        .status {
+            margin: 10px 0;
+            padding: 10px;
+            background: white;
+            border-radius: 4px;
+            border-left: 4px solid #3498db;
+        }
+        .button {
+            background: #3498db;
+            color: white;
+            border: none;
+            padding: 10px 15px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin: 5px 0;
+            width: 100%;
+        }
+        .button:hover {
+            background: #2980b9;
+        }
+        .button.danger {
+            background: #e74c3c;
+        }
+        .button.danger:hover {
+            background: #c0392b;
+        }
+        .button.success {
+            background: #27ae60;
+        }
+        .button.success:hover {
+            background: #229954;
+        }
+    </style>
+</head>
+<body>
+    <div class="demo-container">
+        <div class="demo-header">
+            <h1>USD协作式空间标注工具 - 3D查看器演示</h1>
+            <p>Three.js 3D查看器组件功能测试</p>
+        </div>
+        <div class="demo-content">
+            <div id="viewer-container" class="viewer-area">
+                <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: white; text-align: center;">
+                    <h3>3D查看器初始化中...</h3>
+                    <p>请稍候</p>
+                </div>
+            </div>
+            <div class="controls-area">
+                <h3>控制面板</h3>
+                
+                <div class="status">
+                    <strong>状态:</strong> <span id="status">初始化中</span>
+                </div>
+                
+                <button id="load-cube-btn" class="button">加载立方体</button>
+                <button id="load-sphere-btn" class="button">加载球体</button>
+                <button id="toggle-selection-btn" class="button success">启用点击选择</button>
+                <button id="clear-highlight-btn" class="button">清除高亮</button>
+                
+                <div class="status">
+                    <strong>选择模式:</strong> 点击+框选
+                </div>
+                
+                <div class="status">
+                    <strong>选中的面:</strong> <span id="selected-count">0</span><br>
+                    <small id="selected-list">无</small>
+                </div>
+                
+                <div class="status">
+                    <strong>相机信息:</strong><br>
+                    <small id="camera-info">位置: (10, 10, 10)</small>
+                </div>
+                
+                <div class="status">
+                    <strong>操作说明:</strong><br>
+                    <small>
+                        • <strong>旋转:</strong> 鼠标拖拽 或 Shift+拖拽<br>
+                        • <strong>缩放:</strong> 滚轮 或 Ctrl+拖拽<br>
+                        • <strong>平移:</strong> 右键拖拽<br>
+                        • <strong>点击选择:</strong> 直接点击面<br>
+                        • <strong>框选:</strong> Ctrl+拖拽选择区域<br>
+                        • <strong>多选:</strong> Shift+点击添加面
+                    </small>
+                </div>
+                        • 鼠标拖拽旋转视角<br>
+                        • 滚轮缩放<br>
+                        • 右键拖拽平移<br>
+                        • 点击选择：点击单个面<br>
+                        • 框选：拖拽选择多个面<br>
+                        • 球体有更多面便于测试
+                    </small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 加载Three.js库 -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+    
+    <script>
+        // 简化的轨道控制器
+        class SimpleOrbitControls {
+            constructor(camera, domElement) {
+                this.camera = camera
+                this.domElement = domElement
+                this.enabled = true
+                
+                this.isMouseDown = false
+                this.mouseX = 0
+                this.mouseY = 0
+                this.targetDistance = 10
+                this.currentDistance = 10
+                
+                this.phi = Math.PI / 4  // 垂直角度
+                this.theta = Math.PI / 4  // 水平角度
+                
+                this.addEventListeners()
+                this.update()
+            }
+            
+            addEventListeners() {
+                this.domElement.addEventListener('mousedown', (e) => {
+                    if (!this.enabled || e.button !== 0) return // 只处理左键且启用时
+                    
+                    this.isMouseDown = true
+                    this.mouseX = e.clientX
+                    this.mouseY = e.clientY
+                })
+                
+                this.domElement.addEventListener('mousemove', (e) => {
+                    if (!this.enabled || !this.isMouseDown) return
+                    
+                    const deltaX = e.clientX - this.mouseX
+                    const deltaY = e.clientY - this.mouseY
+                    
+                    this.theta -= deltaX * 0.01
+                    this.phi += deltaY * 0.01
+                    
+                    // 限制垂直角度
+                    this.phi = Math.max(0.1, Math.min(Math.PI - 0.1, this.phi))
+                    
+                    this.mouseX = e.clientX
+                    this.mouseY = e.clientY
+                })
+                
+                document.addEventListener('mouseup', () => {
+                    this.isMouseDown = false
+                })
+                
+                this.domElement.addEventListener('wheel', (e) => {
+                    if (!this.enabled) return
+                    
+                    e.preventDefault()
+                    this.targetDistance += e.deltaY * 0.01
+                    this.targetDistance = Math.max(2, Math.min(50, this.targetDistance))
+                })
+            }
+            
+            update() {
+                // 平滑缩放
+                this.currentDistance += (this.targetDistance - this.currentDistance) * 0.1
+                
+                // 计算相机位置
+                const x = this.currentDistance * Math.sin(this.phi) * Math.cos(this.theta)
+                const y = this.currentDistance * Math.cos(this.phi)
+                const z = this.currentDistance * Math.sin(this.phi) * Math.sin(this.theta)
+                
+                this.camera.position.set(x, y, z)
+                this.camera.lookAt(0, 0, 0)
+            }
+        }
+        
+        // 简化的3D查看器类
+        class SimpleViewer3D {
+            constructor(container) {
+                this.container = container
+                this.selectedFaces = []
+                this.clickSelectionEnabled = false
+                this.boxSelectionEnabled = false
+                this.onFaceClick = null
+                this.onFacesSelected = null
+                
+                // 框选相关
+                this.isBoxSelecting = false
+                this.boxSelectStart = new THREE.Vector2()
+                this.boxSelectEnd = new THREE.Vector2()
+                this.selectionBox = null
+                
+                this.init()
+            }
+            
+            init() {
+                // 清空容器
+                this.container.innerHTML = ''
+                
+                // 创建场景
+                this.scene = new THREE.Scene()
+                this.scene.background = new THREE.Color(0x2c3e50)
+                
+                // 创建相机
+                this.camera = new THREE.PerspectiveCamera(
+                    75, 
+                    this.container.clientWidth / this.container.clientHeight, 
+                    0.1, 
+                    1000
+                )
+                this.camera.position.set(5, 5, 5)
+                
+                // 创建渲染器
+                this.renderer = new THREE.WebGLRenderer({ antialias: true })
+                this.renderer.setSize(this.container.clientWidth, this.container.clientHeight)
+                this.renderer.shadowMap.enabled = true
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap
+                this.container.appendChild(this.renderer.domElement)
+                
+                // 创建控制器
+                this.controls = new SimpleOrbitControls(this.camera, this.renderer.domElement)
+                
+                // 添加光照
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.6)
+                this.scene.add(ambientLight)
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8)
+                directionalLight.position.set(10, 10, 5)
+                directionalLight.castShadow = true
+                this.scene.add(directionalLight)
+                
+                // 创建默认几何体（立方体）
+                this.createDemoCube()
+                
+                // 设置射线投射器
+                this.raycaster = new THREE.Raycaster()
+                this.mouse = new THREE.Vector2()
+                
+                // 创建选择框UI元素
+                this.createSelectionBoxUI()
+                
+                // 添加鼠标事件
+                this.addMouseEvents()
+                
+                // 开始渲染循环
+                this.animate()
+                
+                // 处理窗口大小变化
+                window.addEventListener('resize', () => {
+                    this.handleResize()
+                })
+            }
+            
+            createSelectionBoxUI() {
+                // 创建选择框元素
+                this.selectionBoxElement = document.createElement('div')
+                this.selectionBoxElement.style.position = 'absolute'
+                this.selectionBoxElement.style.border = '2px dashed #e74c3c'
+                this.selectionBoxElement.style.backgroundColor = 'rgba(231, 76, 60, 0.1)'
+                this.selectionBoxElement.style.display = 'none'
+                this.selectionBoxElement.style.pointerEvents = 'none'
+                this.selectionBoxElement.style.zIndex = '1000'
+                this.container.appendChild(this.selectionBoxElement)
+            }
+            
+            addMouseEvents() {
+                this.renderer.domElement.addEventListener('mousedown', (event) => {
+                    if (event.button === 0) { // 左键
+                        if (this.clickSelectionEnabled) {
+                            this.handleMouseClick(event)
+                        } else if (this.boxSelectionEnabled) {
+                            this.startBoxSelection(event)
+                        }
+                    }
+                })
+                
+                this.renderer.domElement.addEventListener('mousemove', (event) => {
+                    if (this.isBoxSelecting) {
+                        this.updateBoxSelection(event)
+                    }
+                })
+                
+                this.renderer.domElement.addEventListener('mouseup', (event) => {
+                    if (this.isBoxSelecting) {
+                        this.endBoxSelection(event)
+                    }
+                })
+            }
+            
+            startBoxSelection(event) {
+                if (!this.boxSelectionEnabled) return
+                
+                this.isBoxSelecting = true
+                this.controls.enabled = false // 禁用相机控制
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.boxSelectStart.x = event.clientX - rect.left
+                this.boxSelectStart.y = event.clientY - rect.top
+                
+                this.selectionBoxElement.style.left = this.boxSelectStart.x + 'px'
+                this.selectionBoxElement.style.top = this.boxSelectStart.y + 'px'
+                this.selectionBoxElement.style.width = '0px'
+                this.selectionBoxElement.style.height = '0px'
+                this.selectionBoxElement.style.display = 'block'
+            }
+            
+            updateBoxSelection(event) {
+                if (!this.isBoxSelecting) return
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.boxSelectEnd.x = event.clientX - rect.left
+                this.boxSelectEnd.y = event.clientY - rect.top
+                
+                const left = Math.min(this.boxSelectStart.x, this.boxSelectEnd.x)
+                const top = Math.min(this.boxSelectStart.y, this.boxSelectEnd.y)
+                const width = Math.abs(this.boxSelectEnd.x - this.boxSelectStart.x)
+                const height = Math.abs(this.boxSelectEnd.y - this.boxSelectStart.y)
+                
+                this.selectionBoxElement.style.left = left + 'px'
+                this.selectionBoxElement.style.top = top + 'px'
+                this.selectionBoxElement.style.width = width + 'px'
+                this.selectionBoxElement.style.height = height + 'px'
+            }
+            
+            endBoxSelection(event) {
+                if (!this.isBoxSelecting) return
+                
+                this.isBoxSelecting = false
+                this.controls.enabled = true // 重新启用相机控制
+                this.selectionBoxElement.style.display = 'none'
+                
+                // 执行框选
+                this.performBoxSelection()
+            }
+            
+            performBoxSelection() {
+                if (!this.mesh) return
+                
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                const left = Math.min(this.boxSelectStart.x, this.boxSelectEnd.x) / rect.width * 2 - 1
+                const right = Math.max(this.boxSelectStart.x, this.boxSelectEnd.x) / rect.width * 2 - 1
+                const top = -(Math.min(this.boxSelectStart.y, this.boxSelectEnd.y) / rect.height * 2 - 1)
+                const bottom = -(Math.max(this.boxSelectStart.y, this.boxSelectEnd.y) / rect.height * 2 - 1)
+                
+                const newSelectedFaces = []
+                const geometry = this.mesh.geometry
+                const position = geometry.attributes.position
+                
+                // 检查每个面的中心点是否在选择框内
+                for (let i = 0; i < position.count; i += 3) {
+                    // 获取三角形的三个顶点
+                    const v1 = new THREE.Vector3().fromBufferAttribute(position, i)
+                    const v2 = new THREE.Vector3().fromBufferAttribute(position, i + 1)
+                    const v3 = new THREE.Vector3().fromBufferAttribute(position, i + 2)
+                    
+                    // 计算面的中心点
+                    const center = new THREE.Vector3()
+                        .add(v1).add(v2).add(v3)
+                        .divideScalar(3)
+                    
+                    // 应用模型变换
+                    center.applyMatrix4(this.mesh.matrixWorld)
+                    
+                    // 投影到屏幕坐标
+                    center.project(this.camera)
+                    
+                    // 检查是否在选择框内
+                    if (center.x >= left && center.x <= right && 
+                        center.y >= bottom && center.y <= top) {
+                        const faceIndex = Math.floor(i / 3)
+                        if (!newSelectedFaces.includes(faceIndex)) {
+                            newSelectedFaces.push(faceIndex)
+                        }
+                    }
+                }
+                
+                // 添加到已选择的面
+                for (const faceIndex of newSelectedFaces) {
+                    if (!this.selectedFaces.includes(faceIndex)) {
+                        this.selectedFaces.push(faceIndex)
+                    }
+                }
+                
+                this.selectedFaces.sort((a, b) => a - b)
+                this.updateHighlight()
+                
+                if (this.onFacesSelected && newSelectedFaces.length > 0) {
+                    this.onFacesSelected(newSelectedFaces)
+                }
+            }
+            
+            createDemoCube() {
+                // 创建立方体几何体（确保每个面都是独立的三角形）
+                const geometry = new THREE.BoxGeometry(2, 2, 2)
+                
+                // 转换为非索引几何体，确保每个面都有独立的顶点
+                const nonIndexedGeometry = geometry.toNonIndexed()
+                
+                // 创建材质
+                this.originalMaterial = new THREE.MeshLambertMaterial({ 
+                    color: 0x3498db,
+                    transparent: true,
+                    opacity: 0.8
+                })
+                
+                this.mesh = new THREE.Mesh(nonIndexedGeometry, this.originalMaterial)
+                this.mesh.castShadow = true
+                this.mesh.receiveShadow = true
+                this.scene.add(this.mesh)
+                
+                // 添加线框
+                const wireframe = new THREE.WireframeGeometry(nonIndexedGeometry)
+                const line = new THREE.LineSegments(wireframe, new THREE.LineBasicMaterial({ color: 0x34495e }))
+                this.mesh.add(line)
+                
+                // 创建高亮材质
+                this.highlightMaterial = new THREE.MeshLambertMaterial({ 
+                    color: 0xe74c3c,
+                    transparent: true,
+                    opacity: 0.8
+                })
+            }
+            
+            createDemoSphere() {
+                // 移除现有的网格
+                if (this.mesh) {
+                    this.scene.remove(this.mesh)
+                }
+                
+                // 创建球体几何体（更多细分便于测试）
+                const geometry = new THREE.SphereGeometry(1.5, 16, 12)
+                
+                // 转换为非索引几何体
+                const nonIndexedGeometry = geometry.toNonIndexed()
+                
+                this.mesh = new THREE.Mesh(nonIndexedGeometry, this.originalMaterial)
+                this.mesh.castShadow = true
+                this.mesh.receiveShadow = true
+                this.scene.add(this.mesh)
+                
+                // 添加线框
+                const wireframe = new THREE.WireframeGeometry(nonIndexedGeometry)
+                const line = new THREE.LineSegments(wireframe, new THREE.LineBasicMaterial({ color: 0x34495e }))
+                this.mesh.add(line)
+                
+                // 清除之前的选择
+                this.selectedFaces = []
+                this.updateHighlight()
+            }
+            
+            handleMouseClick(event) {
+                const rect = this.renderer.domElement.getBoundingClientRect()
+                this.mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1
+                this.mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1
+                
+                this.raycaster.setFromCamera(this.mouse, this.camera)
+                const intersects = this.raycaster.intersectObject(this.mesh)
+                
+                if (intersects.length > 0) {
+                    const faceIndex = intersects[0].faceIndex
+                    if (this.onFaceClick) {
+                        this.onFaceClick(faceIndex)
+                    }
+                }
+            }
+            
+            enableClickSelection() {
+                this.clickSelectionEnabled = true
+                this.boxSelectionEnabled = false
+                this.renderer.domElement.style.cursor = 'crosshair'
+            }
+            
+            enableBoxSelection() {
+                this.boxSelectionEnabled = true
+                this.clickSelectionEnabled = false
+                this.renderer.domElement.style.cursor = 'crosshair'
+            }
+            
+            disableSelection() {
+                this.clickSelectionEnabled = false
+                this.boxSelectionEnabled = false
+                this.renderer.domElement.style.cursor = 'default'
+            }
+            
+            addSelectedFace(faceIndex) {
+                if (!this.selectedFaces.includes(faceIndex)) {
+                    this.selectedFaces.push(faceIndex)
+                    this.selectedFaces.sort((a, b) => a - b)
+                    this.updateHighlight()
+                }
+            }
+            
+            updateHighlight() {
+                if (this.mesh) {
+                    // 创建面颜色数组
+                    const geometry = this.mesh.geometry
+                    const colors = new Float32Array(geometry.attributes.position.count * 3)
+                    
+                    // 默认颜色（蓝色）
+                    const defaultColor = new THREE.Color(0x3498db)
+                    const highlightColor = new THREE.Color(0xe74c3c)
+                    
+                    for (let i = 0; i < geometry.attributes.position.count; i += 3) {
+                        const faceIndex = Math.floor(i / 3)
+                        const color = this.selectedFaces.includes(faceIndex) ? highlightColor : defaultColor
+                        
+                        // 为三角形的三个顶点设置颜色
+                        colors[i * 3] = color.r
+                        colors[i * 3 + 1] = color.g
+                        colors[i * 3 + 2] = color.b
+                        
+                        colors[(i + 1) * 3] = color.r
+                        colors[(i + 1) * 3 + 1] = color.g
+                        colors[(i + 1) * 3 + 2] = color.b
+                        
+                        colors[(i + 2) * 3] = color.r
+                        colors[(i + 2) * 3 + 1] = color.g
+                        colors[(i + 2) * 3 + 2] = color.b
+                    }
+                    
+                    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+                    
+                    // 使用顶点颜色材质
+                    this.mesh.material = new THREE.MeshLambertMaterial({
+                        vertexColors: true,
+                        transparent: true,
+                        opacity: 0.8
+                    })
+                }
+            }
+            
+            clearHighlight() {
+                this.selectedFaces = []
+                this.updateHighlight()
+            }
+            
+            getCamera() {
+                return this.camera
+            }
+            
+            animate() {
+                requestAnimationFrame(() => this.animate())
+                
+                this.controls.update()
+                this.renderer.render(this.scene, this.camera)
+            }
+            
+            handleResize() {
+                const width = this.container.clientWidth
+                const height = this.container.clientHeight
+                
+                this.camera.aspect = width / height
+                this.camera.updateProjectionMatrix()
+                this.renderer.setSize(width, height)
+            }
+        }
+        
+        // 初始化演示
+        function initDemo() {
+            try {
+                const container = document.getElementById('viewer-container')
+                const statusEl = document.getElementById('status')
+                const selectedCountEl = document.getElementById('selected-count')
+                const selectedListEl = document.getElementById('selected-list')
+                const cameraInfoEl = document.getElementById('camera-info')
+                const selectionModeEl = document.getElementById('selection-mode')
+                
+                statusEl.textContent = '正在初始化3D查看器...'
+                
+                // 创建3D查看器
+                const viewer = new SimpleViewer3D(container)
+                
+                // 设置面点击回调
+                const selectedFaces = []
+                viewer.onFaceClick = (faceIndex) => {
+                    viewer.addSelectedFace(faceIndex)
+                    updateSelectedFacesDisplay()
+                }
+                
+                viewer.onFacesSelected = (faceIndices) => {
+                    updateSelectedFacesDisplay()
+                }
+                
+                function updateSelectedFacesDisplay() {
+                    selectedCountEl.textContent = viewer.selectedFaces.length
+                    if (viewer.selectedFaces.length > 10) {
+                        selectedListEl.textContent = viewer.selectedFaces.slice(0, 10).join(', ') + '...'
+                    } else {
+                        selectedListEl.textContent = viewer.selectedFaces.length > 0 ? viewer.selectedFaces.join(', ') : '无'
+                    }
+                }
+                
+                statusEl.textContent = '3D查看器已就绪'
+                
+                // 设置按钮事件
+                let clickSelectionEnabled = false
+                let boxSelectionEnabled = false
+                
+                document.getElementById('load-cube-btn').addEventListener('click', () => {
+                    viewer.createDemoCube()
+                    statusEl.textContent = '立方体已加载'
+                    updateSelectedFacesDisplay()
+                })
+                
+                document.getElementById('load-sphere-btn').addEventListener('click', () => {
+                    viewer.createDemoSphere()
+                    statusEl.textContent = '球体已加载'
+                    updateSelectedFacesDisplay()
+                })
+                
+                document.getElementById('toggle-selection-btn').addEventListener('click', () => {
+                    const btn = document.getElementById('toggle-selection-btn')
+                    const boxBtn = document.getElementById('toggle-box-selection-btn')
+                    
+                    if (clickSelectionEnabled) {
+                        viewer.disableSelection()
+                        btn.textContent = '启用点击选择'
+                        btn.className = 'button danger'
+                        clickSelectionEnabled = false
+                        selectionModeEl.textContent = '无'
+                    } else {
+                        viewer.enableClickSelection()
+                        btn.textContent = '禁用点击选择'
+                        btn.className = 'button success'
+                        clickSelectionEnabled = true
+                        
+                        // 禁用框选
+                        boxBtn.textContent = '启用框选'
+                        boxBtn.className = 'button danger'
+                        boxSelectionEnabled = false
+                        
+                        selectionModeEl.textContent = '点击选择'
+                    }
+                })
+                
+                document.getElementById('toggle-box-selection-btn').addEventListener('click', () => {
+                    const btn = document.getElementById('toggle-box-selection-btn')
+                    const clickBtn = document.getElementById('toggle-selection-btn')
+                    
+                    if (boxSelectionEnabled) {
+                        viewer.disableSelection()
+                        btn.textContent = '启用框选'
+                        btn.className = 'button danger'
+                        boxSelectionEnabled = false
+                        selectionModeEl.textContent = '无'
+                    } else {
+                        viewer.enableBoxSelection()
+                        btn.textContent = '禁用框选'
+                        btn.className = 'button success'
+                        boxSelectionEnabled = true
+                        
+                        // 禁用点击选择
+                        clickBtn.textContent = '启用点击选择'
+                        clickBtn.className = 'button danger'
+                        clickSelectionEnabled = false
+                        
+                        selectionModeEl.textContent = '框选'
+                    }
+                })
+                
+                document.getElementById('clear-highlight-btn').addEventListener('click', () => {
+                    viewer.clearHighlight()
+                    updateSelectedFacesDisplay()
+                })
+                
+                // 定期更新相机信息
+                setInterval(() => {
+                    const camera = viewer.getCamera()
+                    const pos = camera.position
+                    cameraInfoEl.textContent = `位置: (${pos.x.toFixed(1)}, ${pos.y.toFixed(1)}, ${pos.z.toFixed(1)})`
+                }, 1000)
+                
+                console.log('3D查看器演示初始化完成')
+                
+            } catch (error) {
+                console.error('演示初始化失败:', error)
+                document.getElementById('status').textContent = `初始化失败: ${error.message}`
+            }
+        }
+        
+        // 等待页面加载完成后启动演示
+        document.addEventListener('DOMContentLoaded', initDemo)
+    </script>
+</body>
+</html>
